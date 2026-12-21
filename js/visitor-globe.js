@@ -232,6 +232,7 @@
     cities.forEach((city, idx) => {
       const pSrc = project(city.lon, city.lat, rotLon, rotLat, R, cx, cy);
       const color = city.isCurrentVisitor ? "#f97316" : PALETTE[idx % PALETTE.length];
+      const isAtHome = Math.hypot(city.lat - HOME.lat, city.lon - HOME.lon) < 0.8;
 
       if (pSrc.z > 0.05) {
         projectedPins.push({
@@ -242,8 +243,8 @@
         });
       }
 
-      // Draw curved pastel arc when either endpoint is on front hemisphere
-      if (pSrc.z > -0.18 && pHome.z > -0.18) {
+      // Draw curved pastel arc when endpoint is outside Singapore and visible
+      if (!isAtHome && pSrc.z > -0.18 && pHome.z > -0.18) {
         const midX = (pSrc.x + pHome.x) / 2;
         const midY = (pSrc.y + pHome.y) / 2;
         const dx = midX - cx;
@@ -341,30 +342,44 @@
     }
   }
 
+  // Record visit once per browser session on page load (just like genli.top)
+  const apiUrl = (root.getAttribute("data-api-url") || "").trim().replace(/\/$/, "");
+  let collectPromise = Promise.resolve();
+  if (apiUrl && window.location.protocol.startsWith("http")) {
+    const sessionKey = "jensen_visitor_collected_v1";
+    if (!sessionStorage.getItem(sessionKey)) {
+      sessionStorage.setItem(sessionKey, "1");
+      collectPromise = fetch(apiUrl + "/collect", { method: "POST", mode: "cors" }).catch(() => {});
+    }
+  }
+
   // Load real stats if Cloudflare Worker API is configured; otherwise greet current visitor via GeoJS
   async function loadVisitorData() {
     if (dataLoaded) return;
     dataLoaded = true;
-    const apiUrl = (root.getAttribute("data-api-url") || "").trim();
 
     if (apiUrl) {
       try {
-        await fetch(apiUrl.replace(/\/$/, "") + "/collect", { method: "POST", mode: "cors" }).catch(() => {});
-        const res = await fetch(apiUrl.replace(/\/$/, "") + "/stats", { mode: "cors" });
+        await collectPromise;
+        const res = await fetch(apiUrl + "/stats", { mode: "cors" });
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.locations) && data.locations.length) {
-            cities = data.locations.slice(0, 28).map((loc) => ({
-              name: loc.city || loc.country || "Visitor",
+            cities = data.locations.slice(0, 32).map((loc) => ({
+              name: loc.city && loc.country && loc.city.toLowerCase() !== loc.country.toLowerCase()
+                ? `${loc.city}, ${loc.country}`
+                : (loc.city || loc.country || "Visitor"),
               lon: Number(loc.lon),
               lat: Number(loc.lat),
               count: loc.count || 1
             })).filter((c) => Number.isFinite(c.lon) && Number.isFinite(c.lat));
           }
           if (summaryEl && data.totalVisits) {
+            const cLabel = data.countries === 1 ? "country" : "countries";
+            const cityLabel = data.cities === 1 ? "city" : "cities";
             summaryEl.innerHTML =
-              `✈️ <strong>${Number(data.totalVisits).toLocaleString()}</strong> hellos from ` +
-              `<strong>${data.countries || 1}</strong> countries &amp; <strong>${data.cities || 1}</strong> cities`;
+              `✈️ <strong>${Number(data.totalVisits).toLocaleString()}</strong> visits from ` +
+              `<strong>${data.countries || 1}</strong> ${cLabel} &amp; <strong>${data.cities || 1}</strong> ${cityLabel}`;
           }
           return;
         }
