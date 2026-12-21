@@ -86,20 +86,24 @@
     }
   }
 
-  /* 5. Publication category filter (All / Selected / Co-Authored) */
+  /* 5. Publication category filter (Selected default / All) */
   const filterBtns = Array.from(document.querySelectorAll(".filter-btn[data-filter]"));
-  const selectedBlock = document.getElementById("pub-group-selected");
   const coauthorBlock = document.getElementById("pub-group-coauthored");
+  const selectedLabel = document.getElementById("pub-label-selected");
+
+  function applyPubFilter(mode) {
+    filterBtns.forEach((b) => b.classList.toggle("is-active", b.getAttribute("data-filter") === mode));
+    const showAll = mode === "all";
+    if (coauthorBlock) {
+      coauthorBlock.classList.toggle("is-hidden", !showAll);
+    }
+    if (selectedLabel) {
+      selectedLabel.classList.toggle("is-hidden", !showAll);
+    }
+  }
 
   filterBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const mode = btn.getAttribute("data-filter");
-      filterBtns.forEach((b) => b.classList.toggle("is-active", b === btn));
-
-      if (selectedBlock && coauthorBlock) {
-        selectedBlock.classList.toggle("is-hidden", mode === "coauthored");
-        coauthorBlock.classList.toggle("is-hidden", mode === "selected");
-      }
-    });
+    btn.addEventListener("click", () => applyPubFilter(btn.getAttribute("data-filter")));
   });
+  applyPubFilter("selected");
 })();
